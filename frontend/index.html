@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DAO Governance</title>
+  <!-- ethers.js v6 from CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
+  <style>
+    /* ===== CSS: Clean minimal design ===== */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    /* Header */
+    header {
+      background: linear-gradient(135deg, #1a1d2e, #252842);
+      padding: 24px 40px;
+      border-bottom: 1px solid #2d3048;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    header h1 {
+      font-size: 1.8rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #6366f1, #a855f7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .chain-badge {
+      background: #1e293b;
+      border: 1px solid #334155;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      color: #94a3b8;
+    }
+
+    /* Main layout */
+    main {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 32px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Cards */
+    .card {
+      background: #1a1d2e;
+      border: 1px solid #2d3048;
+      border-radius: 16px;
+      padding: 24px;
+    }
+    .card h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 16px;
+    }
+
+    /* Connect section */
+    .connect-section {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    #connect-status {
+      font-size: 0.875rem;
+      color: #64748b;
+    }
+    #connect-status.connected {
+      color: #22d3ee;
+      font-family: monospace;
+    }
+
+    /* Account info grid */
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+    }
+    .info-item {
+      background: #0f1117;
+      border: 1px solid #2d3048;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .info-item label {
+      display: block;
+      font-size: 0.75rem;
+      color: #64748b;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .info-item span {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      word-break: break-all;
+    }
+
+    /* Delegate section */
+    .delegate-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .delegate-row input {
+      flex: 1;
+      min-width: 200px;
+      background: #0f1117;
+      border: 1px solid #2d3048;
+      border-radius: 10px;
+      padding: 10px 14px;
+      color: #e2e8f0;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .delegate-row input:focus { border-color: #6366f1; }
+    .delegate-row input::placeholder { color: #475569; }
+
+    /* Buttons */
+    button {
+      background: linear-gradient(135deg, #6366f1, #a855f7);
+      border: none;
+      border-radius: 10px;
+      padding: 10px 20px;
+      color: white;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    button:hover:not(:disabled) { opacity: 0.85; transform: translateY(-1px); }
+    button:active:not(:disabled) { transform: translateY(0); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.secondary {
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+    button.vote-for    { background: linear-gradient(135deg, #059669, #10b981); }
+    button.vote-against { background: linear-gradient(135deg, #dc2626, #ef4444); }
+    button.vote-abstain { background: #334155; }
+
+    /* Proposals list */
+    #proposals-list { display: flex; flex-direction: column; gap: 16px; }
+    .proposal-card {
+      background: #0f1117;
+      border: 1px solid #2d3048;
+      border-radius: 12px;
+      padding: 20px;
+      transition: border-color 0.2s;
+    }
+    .proposal-card:hover { border-color: #4f5488; }
+
+    .proposal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .proposal-id {
+      font-size: 0.75rem;
+      color: #475569;
+      font-family: monospace;
+    }
+    .proposal-description {
+      font-size: 1rem;
+      font-weight: 500;
+      color: #e2e8f0;
+      margin-bottom: 12px;
+    }
+
+    /* State badge */
+    .state-badge {
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .state-0 { background: #1e293b; color: #94a3b8; }  /* Pending */
+    .state-1 { background: #1e3a5f; color: #60a5fa; }  /* Active */
+    .state-2 { background: #1c2f1c; color: #4ade80; }  /* Canceled */
+    .state-3 { background: #3b1c1c; color: #f87171; }  /* Defeated */
+    .state-4 { background: #1e3a5f; color: #34d399; }  /* Succeeded */
+    .state-5 { background: #2d2a1e; color: #fbbf24; }  /* Queued */
+    .state-6 { background: #1e2f3b; color: #22d3ee; }  /* Expired */
+    .state-7 { background: #1a2e1a; color: #4ade80; }  /* Executed */
+
+    /* Vote counts */
+    .vote-counts {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .vote-count {
+      background: #1a1d2e;
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+    }
+    .vote-count label {
+      display: block;
+      font-size: 0.7rem;
+      color: #64748b;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+    }
+    .vote-count span { font-size: 0.9rem; font-weight: 600; }
+    .vote-count.for span    { color: #4ade80; }
+    .vote-count.against span { color: #f87171; }
+    .vote-count.abstain span { color: #94a3b8; }
+
+    /* Vote buttons row */
+    .vote-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* Status bar */
+    #status-bar {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #252842;
+      border: 1px solid #2d3048;
+      border-radius: 12px;
+      padding: 12px 24px;
+      font-size: 0.875rem;
+      display: none;
+      max-width: 400px;
+      text-align: center;
+      z-index: 1000;
+    }
+    #status-bar.show { display: block; }
+    #status-bar.error { border-color: #ef4444; color: #fca5a5; }
+    #status-bar.success { border-color: #4ade80; color: #86efac; }
+
+    .loading { color: #64748b; text-align: center; padding: 24px; }
+    .empty   { color: #475569; text-align: center; padding: 24px; }
+  </style>
+</head>
+<body>
+
+<!-- ===== HEADER ===== -->
+<header>
+  <h1>DAO Governance</h1>
+  <span class="chain-badge" id="network-badge">Not connected</span>
+</header>
+
+<!-- ===== MAIN ===== -->
+<main>
+
+  <!-- 1. Connect section -->
+  <div class="card">
+    <h2>Wallet</h2>
+    <div class="connect-section">
+      <button id="btn-connect" onclick="connectWallet()">Connect MetaMask</button>
+      <span id="connect-status">Wallet not connected</span>
+    </div>
+  </div>
+
+  <!-- 2. Account info card -->
+  <div class="card">
+    <h2>Account Info</h2>
+    <div class="info-grid">
+      <div class="info-item">
+        <label>GT Balance</label>
+        <span id="info-balance">—</span>
+      </div>
+      <div class="info-item">
+        <label>Voting Power</label>
+        <span id="info-votes">—</span>
+      </div>
+      <div class="info-item">
+        <label>Delegated To</label>
+        <span id="info-delegate">—</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Delegate section -->
+  <div class="card">
+    <h2>Delegate Votes</h2>
+    <p style="color:#64748b;font-size:0.875rem;margin-bottom:14px;">
+      Delegate your voting power to an address. Use your own address to vote directly.
+    </p>
+    <div class="delegate-row">
+      <input id="delegate-input" type="text" placeholder="0x... (address to delegate to)" />
+      <button onclick="delegateVotes()">Delegate</button>
+    </div>
+  </div>
+
+  <!-- 4. Proposals section -->
+  <div class="card">
+    <h2>Proposals</h2>
+    <div id="proposals-list">
+      <p class="empty">Connect your wallet to see proposals.</p>
+    </div>
+    <button class="secondary" style="margin-top:16px" onclick="loadProposals()">Refresh Proposals</button>
+  </div>
+
+</main>
+
+<!-- Status bar for feedback -->
+<div id="status-bar"></div>
+
+<script>
+"use strict";
+
+// ============================================================
+// CONTRACT ADDRESSES — Replace with deployed addresses
+// ============================================================
+const CONTRACT_ADDRESSES = {
+    governanceToken: "0xeaB8835Db534c6c95b9335b560d0E01244dF80dD",
+    governor: "0xB871998c1AEB05ba9e9e53FBD331C7E9ff042794",
+    timelock: "0x513aA8992f89165474F0C899dBa94a1b29E573E3",
+    treasury: "0xc59A1A1E625db5a984277Ac9fbD0734D2cAC6A9f",
+    box: "0x72d79Ba7816E8d77aB266EbeB6DE48cC5a61d8D6"
+}
+
+// ============================================================
+// TOKEN ABI — only functions needed for the UI
+// ============================================================
+const TOKEN_ABI = [
+  "function balanceOf(address) view returns (uint256)",
+  "function getVotes(address) view returns (uint256)",
+  "function delegates(address) view returns (address)",
+  "function delegate(address delegatee)",
+  "function totalSupply() view returns (uint256)",
+  "event Transfer(address indexed from, address indexed to, uint256 value)",
+];
+
+// ============================================================
+// GOVERNOR ABI — only functions needed for the UI
+// ============================================================
+const GOVERNOR_ABI = [
+  "function state(uint256 proposalId) view returns (uint8)",
+  "function proposalVotes(uint256 proposalId) view returns (uint256 againstVotes, uint256 forVotes, uint256 abstainVotes)",
+  "function hasVoted(uint256 proposalId, address account) view returns (bool)",
+  "function castVote(uint256 proposalId, uint8 support) returns (uint256)",
+  "function votingDelay() view returns (uint256)",
+  "function votingPeriod() view returns (uint256)",
+  "function proposalThreshold() view returns (uint256)",
+  "function quorumNumerator() view returns (uint256)",
+  "event ProposalCreated(uint256 proposalId, address proposer, address[] targets, uint256[] values, string[] signatures, bytes[] calldatas, uint256 voteStart, uint256 voteDeadline, string description)",
+];
+
+// ============================================================
+// PROPOSAL STATE NAMES (matches Governor ProposalState enum)
+// ============================================================
+const STATE_NAMES = ["Pending", "Active", "Canceled", "Defeated", "Succeeded", "Queued", "Expired", "Executed"];
+
+// ============================================================
+// GLOBAL STATE
+// ============================================================
+let provider = null;
+let signer   = null;
+let userAddress = null;
+let tokenContract   = null;
+let governorContract = null;
+
+// ============================================================
+// connectWallet() — request accounts, create provider/signer, call updateUI()
+// ============================================================
+async function connectWallet() {
+  try {
+    // Check MetaMask is installed
+    if (!window.ethereum) {
+      showStatus("MetaMask is not installed. Please install it from metamask.io", "error");
+      return;
+    }
+
+    // Request wallet access
+    provider = new ethers.BrowserProvider(window.ethereum);
+    await provider.send("eth_requestAccounts", []);
+    signer = await provider.getSigner();
+    userAddress = await signer.getAddress();
+
+    // Initialize contract instances
+    tokenContract    = new ethers.Contract(CONTRACT_ADDRESSES.governanceToken, TOKEN_ABI, provider);
+    governorContract = new ethers.Contract(CONTRACT_ADDRESSES.governor, GOVERNOR_ABI, provider);
+
+    // Show connected address in header
+    const statusEl = document.getElementById("connect-status");
+    statusEl.textContent = userAddress;
+    statusEl.className = "connected";
+
+    // Update network badge
+    const network = await provider.getNetwork();
+    document.getElementById("network-badge").textContent = network.name || `Chain ${network.chainId}`;
+
+    // Listen for account changes
+    window.ethereum.on("accountsChanged", () => window.location.reload());
+    window.ethereum.on("chainChanged",    () => window.location.reload());
+
+    // Load data
+    await updateUI();
+    await loadProposals();
+
+    showStatus("Wallet connected successfully!", "success");
+  } catch (err) {
+    console.error("connectWallet error:", err);
+    showStatus("Failed to connect: " + err.message, "error");
+  }
+}
+
+// ============================================================
+// updateUI() — fetch and display balance, voting power, delegate
+// ============================================================
+async function updateUI() {
+  try {
+    if (!userAddress || !tokenContract) return;
+
+    // Fetch balance (in GT tokens, formatted from wei)
+    const balance = await tokenContract.balanceOf(userAddress);
+    document.getElementById("info-balance").textContent =
+      parseFloat(ethers.formatEther(balance)).toLocaleString(undefined, { maximumFractionDigits: 2 }) + " GT";
+
+    // Fetch current voting power (only non-zero after delegating)
+    const votes = await tokenContract.getVotes(userAddress);
+    document.getElementById("info-votes").textContent =
+      parseFloat(ethers.formatEther(votes)).toLocaleString(undefined, { maximumFractionDigits: 2 }) + " GT";
+
+    // Fetch delegatee address
+    const delegatee = await tokenContract.delegates(userAddress);
+    const isZero = delegatee === ethers.ZeroAddress;
+    document.getElementById("info-delegate").textContent =
+      isZero ? "Not delegated" : `${delegatee.slice(0, 6)}...${delegatee.slice(-4)}`;
+  } catch (err) {
+    console.error("updateUI error:", err);
+  }
+}
+
+// ============================================================
+// loadProposals() — fetch ProposalCreated events, for each get state and votes
+// ============================================================
+async function loadProposals() {
+  const container = document.getElementById("proposals-list");
+
+  if (!provider || !governorContract) {
+    container.innerHTML = '<p class="empty">Connect your wallet to see proposals.</p>';
+    return;
+  }
+
+  container.innerHTML = '<p class="loading">Loading proposals...</p>';
+
+  try {
+    // Fetch ProposalCreated events from the last 50000 blocks
+    const currentBlock = await provider.getBlockNumber();
+    const fromBlock    = Math.max(0, currentBlock - 50000);
+
+    const filter  = governorContract.filters.ProposalCreated();
+    const events  = await governorContract.queryFilter(filter, fromBlock, "latest");
+
+    if (events.length === 0) {
+      container.innerHTML = '<p class="empty">No proposals found. Create one through the contract!</p>';
+      return;
+    }
+
+    // Build HTML for each proposal
+    const cards = await Promise.all(events.map(async (event) => {
+      return await buildProposalCard(event);
+    }));
+
+    container.innerHTML = cards.join("");
+  } catch (err) {
+    console.error("loadProposals error:", err);
+    container.innerHTML = `<p class="empty" style="color:#f87171">Failed to load proposals: ${err.message}</p>`;
+  }
+}
+
+// ============================================================
+// buildProposalCard(event) — build HTML for a single proposal card
+// ============================================================
+async function buildProposalCard(event) {
+  try {
+    const proposalId = event.args.proposalId;
+    const description = event.args.description || "(no description)";
+
+    // Get current state (0-7 enum)
+    const state = await governorContract.state(proposalId);
+    const stateName = STATE_NAMES[state] || "Unknown";
+
+    // Get vote counts
+    const [againstVotes, forVotes, abstainVotes] = await governorContract.proposalVotes(proposalId);
+
+    // Check if connected user already voted
+    let hasVoted = false;
+    if (userAddress) {
+      hasVoted = await governorContract.hasVoted(proposalId, userAddress);
+    }
+
+    // Votes are active only in state 1 (Active) and if user hasn't voted
+    const canVote = (state === 1) && !hasVoted && !!userAddress;
+
+    // Format vote counts from wei
+    const fmt = (n) => parseFloat(ethers.formatEther(n)).toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+    // Short proposal ID for display
+    const shortId = proposalId.toString().slice(0, 8) + "...";
+
+    return `
+      <div class="proposal-card">
+        <div class="proposal-header">
+          <span class="proposal-id">#${shortId}</span>
+          <span class="state-badge state-${state}">${stateName}</span>
+        </div>
+        <p class="proposal-description">${description.slice(0, 200)}${description.length > 200 ? "..." : ""}</p>
+        <div class="vote-counts">
+          <div class="vote-count for">
+            <label>For</label>
+            <span>${fmt(forVotes)} GT</span>
+          </div>
+          <div class="vote-count against">
+            <label>Against</label>
+            <span>${fmt(againstVotes)} GT</span>
+          </div>
+          <div class="vote-count abstain">
+            <label>Abstain</label>
+            <span>${fmt(abstainVotes)} GT</span>
+          </div>
+        </div>
+        <div class="vote-buttons">
+          <button class="vote-for"
+            onclick="castVote('${proposalId}', 1)"
+            ${!canVote ? "disabled" : ""}>
+            Vote For
+          </button>
+          <button class="vote-against"
+            onclick="castVote('${proposalId}', 0)"
+            ${!canVote ? "disabled" : ""}>
+            Vote Against
+          </button>
+          <button class="vote-abstain"
+            onclick="castVote('${proposalId}', 2)"
+            ${!canVote ? "disabled" : ""}>
+            Abstain
+          </button>
+        </div>
+        ${hasVoted ? '<p style="color:#64748b;font-size:0.8rem;margin-top:8px">You have already voted on this proposal.</p>' : ""}
+      </div>
+    `;
+  } catch (err) {
+    console.error("buildProposalCard error:", err);
+    return `<div class="proposal-card"><p style="color:#f87171">Error loading proposal: ${err.message}</p></div>`;
+  }
+}
+
+// ============================================================
+// delegateVotes(address) — call token.delegate(address)
+// ============================================================
+async function delegateVotes() {
+  try {
+    const input = document.getElementById("delegate-input").value.trim();
+
+    if (!input) {
+      showStatus("Please enter a valid address", "error");
+      return;
+    }
+
+    if (!ethers.isAddress(input)) {
+      showStatus("Invalid Ethereum address", "error");
+      return;
+    }
+
+    if (!signer) {
+      showStatus("Connect your wallet first", "error");
+      return;
+    }
+
+    showStatus("Sending delegation transaction...");
+
+    // Create contract instance with signer so we can send transactions
+    const tokenWithSigner = new ethers.Contract(CONTRACT_ADDRESSES.governanceToken, TOKEN_ABI, signer);
+    const tx = await tokenWithSigner.delegate(input);
+
+    showStatus("Transaction submitted, waiting for confirmation...");
+    await tx.wait();
+
+    showStatus("Delegation successful!", "success");
+
+    // Refresh account info to show new delegate
+    await updateUI();
+  } catch (err) {
+    console.error("delegateVotes error:", err);
+    showStatus("Delegation failed: " + (err.reason || err.message), "error");
+  }
+}
+
+// ============================================================
+// castVote(proposalId, support) — call governor.castVote(proposalId, support)
+// support: 0=Against, 1=For, 2=Abstain
+// ============================================================
+async function castVote(proposalId, support) {
+  try {
+    if (!signer) {
+      showStatus("Connect your wallet first", "error");
+      return;
+    }
+
+    const supportLabels = { 0: "Against", 1: "For", 2: "Abstain" };
+    showStatus(`Submitting vote: ${supportLabels[support]}...`);
+
+    // Create governor instance with signer
+    const governorWithSigner = new ethers.Contract(CONTRACT_ADDRESSES.governor, GOVERNOR_ABI, signer);
+    const tx = await governorWithSigner.castVote(proposalId, support);
+
+    showStatus("Vote submitted, waiting for confirmation...");
+    await tx.wait();
+
+    showStatus(`Vote cast: ${supportLabels[support]}!`, "success");
+
+    // Refresh proposals to update vote counts and disable button
+    await loadProposals();
+  } catch (err) {
+    console.error("castVote error:", err);
+    showStatus("Vote failed: " + (err.reason || err.message), "error");
+  }
+}
+
+// ============================================================
+// showStatus(msg, type) — show a status message at the bottom
+// type: "success" | "error" | "" (neutral)
+// ============================================================
+function showStatus(msg, type = "") {
+  const bar = document.getElementById("status-bar");
+  bar.textContent = msg;
+  bar.className   = "show" + (type ? " " + type : "");
+
+  // Auto-hide after 4 seconds
+  clearTimeout(bar._timer);
+  bar._timer = setTimeout(() => { bar.className = ""; }, 4000);
+}
+</script>
+
+</body>
+</html>
